@@ -18,48 +18,7 @@ from typing import Dict, List, Optional, Tuple
 import pandas as pd
 import streamlit as st
 import swisseph as swe
-import os
-import uuid
-# ==================== 1. Security (Fixed) ====================
-KEY_FILE = "license.key"
 
-def get_machine_id():
-    return hex(uuid.getnode())
-
-def generate_password(mid):
-    # مطابقة تامة لمنطق أداة فك الحماية الثابتة
-    digits = ''.join(filter(str.isdigit, mid))
-    if not digits: 
-        try:
-            digits = str(int(mid, 16))
-        except:
-            return "Error"
-    num = int(digits)
-    result = round(abs(num / 2 * 3.14))
-    return str(result)[:6]
-
-if 'authenticated' not in st.session_state:
-    st.session_state['authenticated'] = os.path.exists(KEY_FILE)
-
-if not st.session_state['authenticated']:
-    st.set_page_config(page_title="Security", layout="centered")
-    st.title("Security Activation - Ask the programmer for your password")
-    st.warning("Send your Machine ID to programmer email : mulham81ahmed@gmail.com ")
-
-    mid = get_machine_id()
-    st.info(f"Machine ID: {mid}")
-    pwd = st.text_input("Enter Activation Key:", type="password")
-    
-    if st.button("Activate"):
-        if pwd == generate_password(mid):
-            with open(KEY_FILE, "w") as f: 
-                f.write(pwd)
-            st.session_state['authenticated'] = True
-            st.rerun()
-        else:
-            st.error("Invalid Activation Key.")
-            
-    st.stop()
 try:
     import geonamescache  # لتحميل كافة دول العالم (~250 دولة) وكافة المدن (~26,000+ مدينة) مرتبة بالسكان
 except ImportError:
@@ -155,7 +114,7 @@ ARABIC_COUNTRY_NAMES: Dict[str, str] = {
     "GR": "اليونان", "PT": "البرتغال", "IE": "أيرلندا", "KR": "كوريا الجنوبية",
     "TH": "تايلاند", "VN": "فيتنام", "PH": "الفلبين", "BD": "بنغلاديش",
     "AF": "أفغانستان", "UZ": "أوزبكستان", "KZ": "كازاخستان", "AZ": "أذربيجان",
-    "NZ": "نيوزيلندا", "SG": "سنغافورة", "QA": "قطر", "CU": "كوبا",
+    "NZ": "نيوزيلندا", "SG": "سنغافورة", "CU": "كوبا",
     "CO": "كولومبيا", "CL": "تشيلي", "PE": "بيرو", "VE": "فنزويلا",
 }
 
@@ -180,18 +139,32 @@ FALLBACK_COUNTRIES_CITIES: Dict[str, Dict] = {
 }
 
 
-def _estimate_utc_offset(lat: float, lon: float) -> float:
-    if _TF is not None and zoneinfo is not None:
-        try:
-            tz_name = _TF.timezone_at(lat=lat, lng=lon)
-            if tz_name:
+def _estimate_utc_offset(
+    lat: float,
+    lon: float,
+    birth_date: Optional[datetime.date] = None,
+    tz_hint: str = "",
+) -> float:
+    if zoneinfo is not None:
+        tz_name = tz_hint.strip() if tz_hint else ""
+        if not tz_name and _TF is not None:
+            try:
+                tz_name = _TF.timezone_at(lat=lat, lng=lon) or ""
+            except Exception:
+                tz_name = ""
+        if tz_name:
+            try:
                 tz = zoneinfo.ZoneInfo(tz_name)
-                now = datetime.datetime.now(tz)
-                off = now.utcoffset()
+                ref_dt = (
+                    datetime.datetime(birth_date.year, birth_date.month, birth_date.day, 12, 0, tzinfo=tz)
+                    if birth_date is not None
+                    else datetime.datetime.now(tz)
+                )
+                off = ref_dt.utcoffset()
                 if off is not None:
                     return round((off.total_seconds() / 3600.0) * 2) / 2.0
-        except Exception:
-            pass
+            except Exception:
+                pass
     return round((lon / 15.0) * 2) / 2.0
 
 
@@ -199,26 +172,30 @@ def _estimate_utc_offset(lat: float, lon: float) -> float:
 def load_all_world_countries_and_cities() -> Tuple[List[Dict], Dict[str, List[Dict]]]:
     """تحميل كافة دول العالم وكافة المدن مرتبة تنازلياً حسب التعداد السكاني."""
     if geonamescache is not None:
-        gc = geonamescache.GeonamesCache()
+        try:
+            gc = geonamescache.GeonamesCache(min_city_population=500)
+        except TypeError:
+            gc = geonamescache.GeonamesCache()
         raw_countries = gc.get_countries()
         raw_cities = gc.get_cities()
 
         cities_by_country: Dict[str, List[Dict]] = {}
-        for cid, c in raw_cities.items():
+        for _cid, c in raw_cities.items():
             cc = str(c.get("countrycode", "")).upper()
-            if not cc:
+            cname = str(c.get("name", "")).strip()
+            if not cc or not cname:
                 continue
             cities_by_country.setdefault(cc, []).append(
                 {
-                    "name": c.get("name", ""),
-                    "lat": float(c.get("latitude", 0.0)),
-                    "lon": float(c.get("longitude", 0.0)),
-                    "pop": int(c.get("population", 0) or 0),
-                    "tz": c.get("timezone", ""),
+                    "name": cname,
+                    "lat": float(c.get("latitude") or 0.0),
+                    "lon": float(c.get("longitude") or 0.0),
+                    "pop": int(c.get("population") or 0),
+                    "tz": str(c.get("timezone") or ""),
                 }
             )
 
-        for cc, clist in cities_by_country.items():
+        for _cc, clist in cities_by_country.items():
             clist.sort(key=lambda x: x["pop"], reverse=True)
 
         arab_set = {
@@ -228,13 +205,13 @@ def load_all_world_countries_and_cities() -> Tuple[List[Dict], Dict[str, List[Di
         countries_list = []
         for cc, info in raw_countries.items():
             cc_up = str(cc).upper()
-            en_name = info.get("name", cc_up)
+            en_name = str(info.get("name", cc_up))
             ar_name = ARABIC_COUNTRY_NAMES.get(cc_up, en_name)
-            if cc_up not in cities_by_country:
+            if not cities_by_country.get(cc_up):
                 # ضمان عدم استثناء أي دولة حتى الجزر والدول الصغرى
-                capital = info.get("capital", "") or en_name
+                capital = str(info.get("capital", "") or en_name)
                 cities_by_country[cc_up] = [
-                    {"name": capital, "lat": 0.0, "lon": 0.0, "pop": int(info.get("population", 1000) or 1000), "tz": ""}
+                    {"name": capital, "lat": 0.0, "lon": 0.0, "pop": int(info.get("population") or 1000), "tz": ""}
                 ]
             countries_list.append(
                 {
@@ -424,17 +401,20 @@ def resolve_birth_jd_ut(
     geopos = (lon, lat, 0.0)
 
     def _calc_event(flag: int, jd_ref: float, fallback_offset_h: float) -> float:
-        try:
-            res_flag, tret = swe.rise_trans(jd_ref, swe.SUN, "", swe.FLG_SWIEPH, flag, geopos, 0.0, 0.0)
-            if res_flag >= 0 and tret:
-                return float(tret[0])
-        except Exception:
-            pass
+        for ephe_flag in (swe.FLG_SWIEPH, swe.FLG_MOSEPH):
+            try:
+                res_flag, tret = swe.rise_trans(jd_ref, swe.SUN, flag, geopos, 0.0, 0.0, ephe_flag)
+                if res_flag >= 0 and tret:
+                    return float(tret[0])
+            except Exception:
+                continue
         return jd_ref + fallback_offset_h / 24.0
 
-    jd_sunrise = _calc_event(swe.CALC_RISE | swe.BIT_DISC_CENTER, jd_start, 6.0)
-    jd_noon = _calc_event(swe.CALC_MTRANS, jd_start, 12.0)
-    jd_sunset = _calc_event(swe.CALC_SET | swe.BIT_DISC_CENTER, jd_start, 18.0)
+    disc_center = getattr(swe, "BIT_DISC_CENTER", 256)
+    mtransit_flag = getattr(swe, "CALC_MTRANSIT", getattr(swe, "CALC_MTRANS", 4))
+    jd_sunrise = _calc_event(swe.CALC_RISE | disc_center, jd_start, 6.0)
+    jd_noon = _calc_event(mtransit_flag, jd_start, 12.0)
+    jd_sunset = _calc_event(swe.CALC_SET | disc_center, jd_start, 18.0)
     jd_dawn = jd_sunrise - (1.25 / 24.0)
     jd_next_dawn = jd_dawn + 1.0
 
@@ -470,11 +450,13 @@ def compute_natal_chart(
     exact_time: datetime.time,
 ) -> Dict:
     swe.set_ephe_path("")
+    safe_lat = max(-89.0, min(89.0, float(lat)))
+    safe_lon = float(lon)
     jd_ut, time_display = resolve_birth_jd_ut(
-        birth_date, lat, lon, utc_offset, time_mode, approx_period, exact_time
+        birth_date, safe_lat, safe_lon, utc_offset, time_mode, approx_period, exact_time
     )
 
-    cusps, ascmc = swe.houses(jd_ut, lat, lon, b"W")
+    _cusps, ascmc = swe.houses(jd_ut, safe_lat, safe_lon, b"W")
     asc = norm_deg(ascmc[0])
     mc = norm_deg(ascmc[1])
     dsc = norm_deg(asc + 180.0)
@@ -482,7 +464,15 @@ def compute_natal_chart(
 
     planets = {}
     for pid, (swe_id, name_ar, sym, is_ben, is_mal, ym, ymid, yg) in PLANETS_SWE.items():
-        xx, _ = swe.calc_ut(jd_ut, swe_id, swe.FLG_SWIEPH | swe.FLG_SPEED)
+        xx = None
+        for ephe_flag in (swe.FLG_SWIEPH | swe.FLG_SPEED, swe.FLG_MOSEPH | swe.FLG_SPEED):
+            try:
+                xx, _ = swe.calc_ut(jd_ut, swe_id, ephe_flag)
+                break
+            except Exception:
+                continue
+        if xx is None:
+            xx, _ = swe.calc_ut(jd_ut, swe_id, swe.FLG_MOSEPH | swe.FLG_SPEED)
         p_lon = norm_deg(xx[0])
         speed = xx[3]
         planets[pid] = {
@@ -985,6 +975,24 @@ th {{ background: #f1f5f9; }}
 # ==============================================================================
 # 9. واجهة المستخدم التفاعلية في Streamlit
 # ==============================================================================
+def _render_df(df: pd.DataFrame) -> None:
+    """عرض الجداول بتوافق تام مع إصدارات Streamlit 1.67+ والإصدارات الأقدم."""
+    try:
+        st.dataframe(df, width="stretch", hide_index=True)
+    except TypeError:
+        st.dataframe(df, use_container_width=True, hide_index=True)
+
+
+def _render_svg_wheel(svg_markup: str, height: int = 460) -> None:
+    """عرض رسمة البروج عبر iframe HTML لضمان عدم حذف وسوم SVG من Markdown."""
+    wrapped = (
+        '<!DOCTYPE html><html lang="ar" dir="rtl"><body '
+        'style="margin:0;padding:0;background:transparent;display:flex;justify-content:center;align-items:center;">'
+        f"{svg_markup}</body></html>"
+    )
+    st.components.v1.html(wrapped, height=height, scrolling=False)
+
+
 def main():
     st.markdown(
         """
@@ -997,6 +1005,7 @@ def main():
     )
 
     countries_list, cities_by_country = load_all_world_countries_and_cities()
+    default_country_idx = next((i for i, c in enumerate(countries_list) if c["code"] == "SA"), 0)
 
     with st.sidebar:
         st.header("بيانات الخارطة الميلادية")
@@ -1012,9 +1021,12 @@ def main():
         selected_country = st.selectbox(
             f"الدولة (محمّلة بالكامل: {len(countries_list)} دولة)",
             options=countries_list,
+            index=default_country_idx,
             format_func=lambda c: f"{c['name_ar']} ({c['name_en']})",
         )
-        country_cities = cities_by_country.get(selected_country["code"], [])
+        country_cities = cities_by_country.get(selected_country["code"], []) or [
+            {"name": selected_country["name_ar"], "lat": 24.7136, "lon": 46.6753, "pop": 1000, "tz": ""}
+        ]
         city_search = st.text_input("بحث سريع في مدن الدولة (اختياري)", value="")
         filtered_cities = (
             [c for c in country_cities if city_search.strip().lower() in c["name"].lower()]
@@ -1028,7 +1040,7 @@ def main():
             format_func=lambda c: f"{c['name']} — السكان: {c['pop']:,}",
         )
 
-        default_utc = _estimate_utc_offset(city["lat"], city["lon"])
+        default_utc = _estimate_utc_offset(city["lat"], city["lon"], birth_date, city.get("tz", ""))
         utc_offset = st.number_input("فرق التوقيت (UTC)", value=float(default_utc), step=0.5)
 
         time_mode = st.radio(
@@ -1052,8 +1064,9 @@ def main():
 
         st.info("نظام البيوت: كل برج بيت (Whole Sign) · التسيير: درجة واحدة لكل سنة باتجاه الزودياك")
 
+    clean_name = name.strip() or "صاحب الخارطة"
     chart = compute_natal_chart(
-        name=name,
+        name=clean_name,
         city_name=city["name"],
         country_name=selected_country["name_ar"],
         birth_date=birth_date,
@@ -1079,7 +1092,7 @@ def main():
         col_wheel, col_tbl = st.columns([5, 7])
         with col_wheel:
             st.subheader("دائرة البروج والبيوت الكاملة")
-            st.markdown(render_zodiac_wheel_svg(chart), unsafe_allow_html=True)
+            _render_svg_wheel(render_zodiac_wheel_svg(chart), height=460)
         with col_tbl:
             st.subheader("الكواكب السبعة الأساسية")
             df_planets = pd.DataFrame(
@@ -1093,7 +1106,7 @@ def main():
                     for p in chart["planets"].values()
                 ]
             )
-            st.dataframe(df_planets, use_container_width=True, hide_index=True)
+            _render_df(df_planets)
 
             st.subheader("الأسهم الخمسة المسيرة")
             df_lots = pd.DataFrame(
@@ -1102,7 +1115,7 @@ def main():
                     for k, v in chart["lots"].items()
                 ]
             )
-            st.dataframe(df_lots, use_container_width=True, hide_index=True)
+            _render_df(df_lots)
 
         st.subheader("الأدلة التسعة المستخرجة في التنجيم العربي القديم")
         df_sigs = pd.DataFrame(
@@ -1119,7 +1132,7 @@ def main():
                 for s in sigs
             ]
         )
-        st.dataframe(df_sigs, use_container_width=True, hide_index=True)
+        _render_df(df_sigs)
 
     with tab2:
         selected_age = st.slider("اختر العمر (بالسنوات) لعرض تفاصيل التسيير", 0, hyleg["max_tasyir"], min(30, hyleg["max_tasyir"]))
@@ -1129,6 +1142,18 @@ def main():
             f"**سهم الطالع المسير:** {row['d_asc']} · **سهم العاشر:** {row['d_10']} · "
             f"**سهم السابع:** {row['d_7']} · **سهم الرابع:** {row['d_4']} · **سهم السعادة:** {row['d_fort']}"
         )
+        df_dir_planets = pd.DataFrame(
+            [
+                {
+                    "الكوكب المسير": dp["name"],
+                    "الموقع المسير": dp["formatted"],
+                    "البيت": HOUSE_TITLES[dp["house"]],
+                    "صاحب الحد": dp["term"],
+                }
+                for dp in row["directed_planets"]
+            ]
+        )
+        _render_df(df_dir_planets)
         col_w, col_p = st.columns(2)
         with col_w:
             st.error(f"التحذيرات الجدية ({len(row['warnings'])})")
@@ -1150,7 +1175,7 @@ def main():
         st.download_button(
             label="تحميل التقرير الشامل القابل للطباعة (يشمل الرسمة والأدلة وكل السنوات)",
             data=printable_html.encode("utf-8"),
-            file_name=f"tasyir_full_report_{name.replace(' ', '_')}.html",
+            file_name=f"tasyir_full_report_{clean_name.replace(' ', '_')}.html",
             mime="text/html",
         )
         st.components.v1.html(printable_html, height=780, scrolling=True)
