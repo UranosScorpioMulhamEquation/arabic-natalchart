@@ -18,48 +18,6 @@ from typing import Dict, List, Optional, Tuple
 import pandas as pd
 import streamlit as st
 import swisseph as swe
-import os
-import uuid
-# ==================== 1. Security (Fixed) ====================
-KEY_FILE = "license.key"
-
-def get_machine_id():
-    return hex(uuid.getnode())
-
-def generate_password(mid):
-    # مطابقة تامة لمنطق أداة فك الحماية الثابتة
-    digits = ''.join(filter(str.isdigit, mid))
-    if not digits: 
-        try:
-            digits = str(int(mid, 16))
-        except:
-            return "Error"
-    num = int(digits)
-    result = round(abs(num / 2 * 3.14))
-    return str(result)[:6]
-
-if 'authenticated' not in st.session_state:
-    st.session_state['authenticated'] = os.path.exists(KEY_FILE)
-
-if not st.session_state['authenticated']:
-    st.set_page_config(page_title="Security", layout="centered")
-    st.title("Security Activation - Ask the programmer for your password")
-    st.warning("Send your Machine ID to programmer email : mulham81ahmed@gmail.com ")
-
-    mid = get_machine_id()
-    st.info(f"Machine ID: {mid}")
-    pwd = st.text_input("Enter Activation Key:", type="password")
-    
-    if st.button("Activate"):
-        if pwd == generate_password(mid):
-            with open(KEY_FILE, "w") as f: 
-                f.write(pwd)
-            st.session_state['authenticated'] = True
-            st.rerun()
-        else:
-            st.error("Invalid Activation Key.")
-            
-    st.stop()
 
 try:
     import geonamescache  # لتحميل كافة دول العالم (~250 دولة) وكافة المدن (~26,000+ مدينة) مرتبة بالسكان
@@ -67,13 +25,16 @@ except ImportError:
     geonamescache = None
 
 try:
-    from timezonefinder import TimezoneFinder
     import zoneinfo
+except Exception:
+    zoneinfo = None
+
+try:
+    from timezonefinder import TimezoneFinder
 
     _TF = TimezoneFinder()
 except Exception:
     _TF = None
-    zoneinfo = None
 
 # ==============================================================================
 # 1. إعدادات الصفحة والتصميم الاحترافي العربي (RTL)
@@ -162,21 +123,28 @@ ARABIC_COUNTRY_NAMES: Dict[str, str] = {
 
 FALLBACK_COUNTRIES_CITIES: Dict[str, Dict] = {
     "SA": {"name": "المملكة العربية السعودية", "utc": 3.0, "cities": [
-        {"name": "الرياض", "lat": 24.7136, "lon": 46.6753, "pop": 7676654},
-        {"name": "جدة", "lat": 21.4858, "lon": 39.1925, "pop": 4697000},
-        {"name": "مكة المكرمة", "lat": 21.3891, "lon": 39.8579, "pop": 2427924},
-        {"name": "المدينة المنورة", "lat": 24.5247, "lon": 39.5692, "pop": 1512000},
-        {"name": "الدمام", "lat": 26.4207, "lon": 50.0888, "pop": 1252523},
+        {"name": "الرياض", "lat": 24.7136, "lon": 46.6753, "pop": 7676654, "tz": "Asia/Riyadh"},
+        {"name": "جدة", "lat": 21.4858, "lon": 39.1925, "pop": 4697000, "tz": "Asia/Riyadh"},
+        {"name": "مكة المكرمة", "lat": 21.3891, "lon": 39.8579, "pop": 2427924, "tz": "Asia/Riyadh"},
+        {"name": "المدينة المنورة", "lat": 24.5247, "lon": 39.5692, "pop": 1512000, "tz": "Asia/Riyadh"},
+        {"name": "الدمام", "lat": 26.4207, "lon": 50.0888, "pop": 1252523, "tz": "Asia/Riyadh"},
     ]},
     "EG": {"name": "مصر", "utc": 2.0, "cities": [
-        {"name": "القاهرة", "lat": 30.0444, "lon": 31.2357, "pop": 10107125},
-        {"name": "الإسكندرية", "lat": 31.2001, "lon": 29.9187, "pop": 5480000},
-        {"name": "الجيزة", "lat": 30.0131, "lon": 31.2089, "pop": 4367343},
+        {"name": "القاهرة", "lat": 30.0444, "lon": 31.2357, "pop": 10107125, "tz": "Africa/Cairo"},
+        {"name": "الإسكندرية", "lat": 31.2001, "lon": 29.9187, "pop": 5480000, "tz": "Africa/Cairo"},
+        {"name": "الجيزة", "lat": 30.0131, "lon": 31.2089, "pop": 4367343, "tz": "Africa/Cairo"},
     ]},
     "AE": {"name": "الإمارات العربية المتحدة", "utc": 4.0, "cities": [
-        {"name": "دبي", "lat": 25.2048, "lon": 55.2708, "pop": 3564931},
-        {"name": "أبوظبي", "lat": 24.4539, "lon": 54.3773, "pop": 1540000},
-        {"name": "الشارقة", "lat": 25.3463, "lon": 55.4209, "pop": 1405843},
+        {"name": "دبي", "lat": 25.2048, "lon": 55.2708, "pop": 3564931, "tz": "Asia/Dubai"},
+        {"name": "أبوظبي", "lat": 24.4539, "lon": 54.3773, "pop": 1540000, "tz": "Asia/Dubai"},
+        {"name": "الشارقة", "lat": 25.3463, "lon": 55.4209, "pop": 1405843, "tz": "Asia/Dubai"},
+    ]},
+    "SY": {"name": "سوريا", "utc": 3.0, "cities": [
+        {"name": "دمشق", "lat": 33.5138, "lon": 36.2765, "pop": 2584771, "tz": "Asia/Damascus"},
+        {"name": "حلب", "lat": 36.2021, "lon": 37.1343, "pop": 2222000, "tz": "Asia/Damascus"},
+        {"name": "حمص", "lat": 34.7324, "lon": 36.7137, "pop": 1033096, "tz": "Asia/Damascus"},
+        {"name": "حماة", "lat": 35.1318, "lon": 36.7578, "pop": 854000, "tz": "Asia/Damascus"},
+        {"name": "اللاذقية", "lat": 35.5317, "lon": 35.7901, "pop": 650558, "tz": "Asia/Damascus"},
     ]},
 }
 
@@ -299,18 +267,18 @@ PLANETS_SWE = {
 }
 
 ZODIAC_SIGNS = [
-    ("الحمل", "♈", "Mars", "Sun", "Sun", "Jupiter", "Saturn", [(6, "Jupiter"), (12, "Venus"), (20, "Mercury"), (25, "Mars"), (30, "Saturn")]),
-    ("الثور", "♉", "Venus", "Moon", "Venus", "Moon", "Mars", [(8, "Venus"), (14, "Mercury"), (22, "Jupiter"), (27, "Saturn"), (30, "Mars")]),
-    ("الجوزاء", "♊", "Mercury", None, "Saturn", "Mercury", "Jupiter", [(6, "Mercury"), (12, "Jupiter"), (17, "Venus"), (24, "Mars"), (30, "Saturn")]),
-    ("السرطان", "♋", "Moon", "Jupiter", "Venus", "Mars", "Moon", [(7, "Mars"), (13, "Venus"), (19, "Mercury"), (26, "Jupiter"), (30, "Saturn")]),
-    ("الأسد", "♌", "Sun", None, "Sun", "Jupiter", "Saturn", [(6, "Jupiter"), (11, "Venus"), (18, "Saturn"), (24, "Mercury"), (30, "Mars")]),
-    ("العذراء", "♍", "Mercury", "Mercury", "Venus", "Moon", "Mars", [(7, "Mercury"), (17, "Venus"), (21, "Jupiter"), (28, "Mars"), (30, "Saturn")]),
-    ("الميزان", "♎", "Venus", "Saturn", "Saturn", "Mercury", "Jupiter", [(6, "Saturn"), (14, "Mercury"), (21, "Jupiter"), (28, "Venus"), (30, "Mars")]),
-    ("العقرب", "♏", "Mars", None, "Venus", "Mars", "Moon", [(7, "Mars"), (11, "Venus"), (19, "Mercury"), (24, "Jupiter"), (30, "Saturn")]),
-    ("القوس", "♐", "Jupiter", None, "Sun", "Jupiter", "Saturn", [(12, "Jupiter"), (17, "Venus"), (21, "Mercury"), (26, "Saturn"), (30, "Mars")]),
-    ("الجدي", "♑", "Saturn", "Mars", "Venus", "Moon", "Mars", [(7, "Mercury"), (14, "Jupiter"), (22, "Venus"), (26, "Saturn"), (30, "Mars")]),
-    ("الدلو", "♒", "Saturn", None, "Saturn", "Mercury", "Jupiter", [(7, "Mercury"), (13, "Venus"), (20, "Jupiter"), (25, "Mars"), (30, "Saturn")]),
-    ("الحوت", "♓", "Jupiter", "Venus", "Venus", "Mars", "Moon", [(12, "Venus"), (16, "Jupiter"), (19, "Mercury"), (28, "Mars"), (30, "Saturn")]),
+    ("الحمل", "♈", "Mars", "Sun", "Sun", "Jupiter", "Saturn", [(6, "Jupiter"), (12, "Venus"), (20, "Mercury"), (25, "Mars"), (30, "Saturn")], ("Mars", "Sun", "Venus")),
+    ("الثور", "♉", "Venus", "Moon", "Venus", "Moon", "Mars", [(8, "Venus"), (14, "Mercury"), (22, "Jupiter"), (27, "Saturn"), (30, "Mars")], ("Mercury", "Moon", "Saturn")),
+    ("الجوزاء", "♊", "Mercury", None, "Saturn", "Mercury", "Jupiter", [(6, "Mercury"), (12, "Jupiter"), (17, "Venus"), (24, "Mars"), (30, "Saturn")], ("Jupiter", "Mars", "Sun")),
+    ("السرطان", "♋", "Moon", "Jupiter", "Venus", "Mars", "Moon", [(7, "Mars"), (13, "Venus"), (19, "Mercury"), (26, "Jupiter"), (30, "Saturn")], ("Venus", "Mercury", "Moon")),
+    ("الأسد", "♌", "Sun", None, "Sun", "Jupiter", "Saturn", [(6, "Jupiter"), (11, "Venus"), (18, "Saturn"), (24, "Mercury"), (30, "Mars")], ("Saturn", "Jupiter", "Mars")),
+    ("العذراء", "♍", "Mercury", "Mercury", "Venus", "Moon", "Mars", [(7, "Mercury"), (17, "Venus"), (21, "Jupiter"), (28, "Mars"), (30, "Saturn")], ("Sun", "Venus", "Mercury")),
+    ("الميزان", "♎", "Venus", "Saturn", "Saturn", "Mercury", "Jupiter", [(6, "Saturn"), (14, "Mercury"), (21, "Jupiter"), (28, "Venus"), (30, "Mars")], ("Moon", "Saturn", "Jupiter")),
+    ("العقرب", "♏", "Mars", None, "Venus", "Mars", "Moon", [(7, "Mars"), (11, "Venus"), (19, "Mercury"), (24, "Jupiter"), (30, "Saturn")], ("Mars", "Sun", "Venus")),
+    ("القوس", "♐", "Jupiter", None, "Sun", "Jupiter", "Saturn", [(12, "Jupiter"), (17, "Venus"), (21, "Mercury"), (26, "Saturn"), (30, "Mars")], ("Mercury", "Moon", "Saturn")),
+    ("الجدي", "♑", "Saturn", "Mars", "Venus", "Moon", "Mars", [(7, "Mercury"), (14, "Jupiter"), (22, "Venus"), (26, "Saturn"), (30, "Mars")], ("Jupiter", "Mars", "Sun")),
+    ("الدلو", "♒", "Saturn", None, "Saturn", "Mercury", "Jupiter", [(7, "Mercury"), (13, "Venus"), (20, "Jupiter"), (25, "Mars"), (30, "Saturn")], ("Venus", "Mercury", "Moon")),
+    ("الحوت", "♓", "Jupiter", "Venus", "Venus", "Mars", "Moon", [(12, "Venus"), (16, "Jupiter"), (19, "Mercury"), (28, "Mars"), (30, "Saturn")], ("Saturn", "Jupiter", "Mars")),
 ]
 
 HOUSE_TITLES = {
@@ -360,6 +328,43 @@ def get_term_ruler(lon: float) -> str:
     return ZODIAC_SIGNS[sign_idx][7][-1][1]
 
 
+def get_face_ruler(lon: float) -> str:
+    sign_idx = int(norm_deg(lon) // 30) % 12
+    deg = norm_deg(lon) % 30.0
+    face_idx = min(2, int(deg // 10))
+    return ZODIAC_SIGNS[sign_idx][8][face_idx]
+
+
+def dignity_breakdown_at_lon(lon: float, is_diurnal: bool) -> Dict[str, Tuple[int, List[str]]]:
+    sign_idx = int(norm_deg(lon) // 30) % 12
+    sign = ZODIAC_SIGNS[sign_idx]
+    scores: Dict[str, int] = {pid: 0 for pid in PLANETS_SWE}
+    labels: Dict[str, List[str]] = {pid: [] for pid in PLANETS_SWE}
+
+    dom = sign[2]
+    scores[dom] += 5
+    labels[dom].append("بيت")
+
+    if sign[3]:
+        ex = sign[3]
+        scores[ex] += 4
+        labels[ex].append("شرف")
+
+    trip = sign[4] if is_diurnal else sign[5]
+    scores[trip] += 3
+    labels[trip].append("مثلثة")
+
+    term = get_term_ruler(lon)
+    scores[term] += 2
+    labels[term].append("حد")
+
+    face = get_face_ruler(lon)
+    scores[face] += 1
+    labels[face].append("وجه")
+
+    return {pid: (scores[pid], labels[pid]) for pid in PLANETS_SWE}
+
+
 def angular_dist(a: float, b: float) -> float:
     d = abs(norm_deg(a) - norm_deg(b))
     return 360.0 - d if d > 180.0 else d
@@ -401,6 +406,9 @@ def essential_dignity(planet_id: str, lon: float, is_diurnal: bool) -> Tuple[int
     if get_term_ruler(lon) == planet_id:
         score += 2
         labels.append("حد")
+    if get_face_ruler(lon) == planet_id:
+        score += 1
+        labels.append("وجه")
     if opp_sign[2] == planet_id:
         score -= 5
         labels.append("وبال")
@@ -648,25 +656,46 @@ def extract_hyleg_and_significators(chart: Dict) -> Tuple[Dict, List[Dict]]:
     hyleg_houses = {1, 7, 9, 10, 11}
     planets = chart["planets"]
     asc = chart["asc"]
+    fortune = chart["lots"]["سهم السعادة"]
     is_diurnal = chart["is_diurnal"]
 
     if is_diurnal:
         if planets["Sun"]["house"] in hyleg_houses:
-            h_name, h_lon, h_house = "الشمس", planets["Sun"]["lon"], planets["Sun"]["house"]
+            h_name, h_type, h_lon, h_house = "الشمس", "Sun", planets["Sun"]["lon"], planets["Sun"]["house"]
         elif planets["Moon"]["house"] in hyleg_houses:
-            h_name, h_lon, h_house = "القمر", planets["Moon"]["lon"], planets["Moon"]["house"]
+            h_name, h_type, h_lon, h_house = "القمر", "Moon", planets["Moon"]["lon"], planets["Moon"]["house"]
+        elif fortune["house"] in hyleg_houses:
+            h_name, h_type, h_lon, h_house = "سهم السعادة", "Fortune", fortune["lon"], fortune["house"]
         else:
-            h_name, h_lon, h_house = "الطالع", asc, 1
+            h_name, h_type, h_lon, h_house = "الطالع", "Ascendant", asc, 1
     else:
         if planets["Moon"]["house"] in hyleg_houses:
-            h_name, h_lon, h_house = "القمر", planets["Moon"]["lon"], planets["Moon"]["house"]
+            h_name, h_type, h_lon, h_house = "القمر", "Moon", planets["Moon"]["lon"], planets["Moon"]["house"]
         elif planets["Sun"]["house"] in hyleg_houses:
-            h_name, h_lon, h_house = "الشمس", planets["Sun"]["lon"], planets["Sun"]["house"]
+            h_name, h_type, h_lon, h_house = "الشمس", "Sun", planets["Sun"]["lon"], planets["Sun"]["house"]
+        elif fortune["house"] in hyleg_houses:
+            h_name, h_type, h_lon, h_house = "سهم السعادة", "Fortune", fortune["lon"], fortune["house"]
         else:
-            h_name, h_lon, h_house = "الطالع", asc, 1
+            h_name, h_type, h_lon, h_house = "الطالع", "Ascendant", asc, 1
+
+    # اختيار الكدخداه عبر مفاضلة الحظوظ الخمسة في درجة الهيلاج مع شرط الاتصال (أو كون الكوكب هو الهيلاج نفسه)
+    breakdown = dignity_breakdown_at_lon(h_lon, is_diurnal)
+    candidates = sorted(
+        [pid for pid, (sc, _lbls) in breakdown.items() if sc > 0],
+        key=lambda pid: (
+            breakdown[pid][0],
+            essential_dignity(pid, planets[pid]["lon"], is_diurnal)[0],
+        ),
+        reverse=True,
+    )
 
     sign_idx = int(norm_deg(h_lon) // 30) % 12
     alcocoden = ZODIAC_SIGNS[sign_idx][2]
+    for cand in candidates:
+        if cand == h_type or detect_aspect(planets[cand]["lon"], h_lon, 10.0):
+            alcocoden = cand
+            break
+
     alc = planets[alcocoden]
     alc_score, alc_labels = essential_dignity(alcocoden, alc["lon"], is_diurnal)
     _, _, _, _, _, ym, ymid, yg = PLANETS_SWE[alcocoden]
@@ -706,6 +735,14 @@ def extract_hyleg_and_significators(chart: Dict) -> Tuple[Dict, List[Dict]]:
     raw_age = max(24, min(120, int(round(total_years))))
     max_tasyir = 90 if raw_age >= 90 else raw_age
 
+    hyleg_pts, hyleg_pt_labels = breakdown[alcocoden]
+    hyleg_pt_str = "، ".join(hyleg_pt_labels) if hyleg_pt_labels else "رب البرج"
+    alc_labels_str = "، ".join(alc_labels)
+    mechanism_ar = (
+        f"مفاضلة الحظوظ الخمسة ({hyleg_pts} نقاط في درجة الهيلاج: {hyleg_pt_str}) "
+        f"· {years_kind} · {alc_labels_str}"
+    )
+
     hyleg_info = {
         "hyleg_name": h_name,
         "hyleg_lon": h_lon,
@@ -718,7 +755,10 @@ def extract_hyleg_and_significators(chart: Dict) -> Tuple[Dict, List[Dict]]:
         "raw_age": raw_age,
         "max_tasyir": max_tasyir,
         "supports_90": raw_age >= 90,
-        "alc_labels": "، ".join(alc_labels),
+        "alc_labels": alc_labels_str,
+        "alcocoden_hyleg_points": hyleg_pts,
+        "alcocoden_hyleg_labels": hyleg_pt_str,
+        "mechanism_ar": mechanism_ar,
     }
 
     asc_sign = int(norm_deg(asc) // 30) % 12
@@ -1000,6 +1040,7 @@ th {{ background: #f1f5f9; }}
 <h1>تسيير الخارطة الميلادية بالتنجيم العربي القديم - تطوير استرو رادار</h1>
 <p><strong>الاسم:</strong> {html.escape(chart['name'])} | <strong>تاريخ الميلاد:</strong> {chart['birth_date']} | <strong>الدولة والمدينة:</strong> {html.escape(chart['country_name'])} - {html.escape(chart['city_name'])} | <strong>الوقت:</strong> {html.escape(chart['time_display'])}</p>
 <p><strong>الحيز:</strong> {'نهارية' if chart['is_diurnal'] else 'ليلية'} | <strong>الطالع:</strong> {html.escape(format_deg_min(chart['asc']))} | <strong>وسط السماء:</strong> {html.escape(format_deg_min(chart['mc']))} | <strong>الهيلاج والكدخداه:</strong> {html.escape(hyleg['hyleg_name'])} / {html.escape(hyleg['alcocoden_name'])} (الحد الأقصى للتسيير: {hyleg['max_tasyir']} سنة)</p>
+<p><strong>آلية اختيار الكدخداه:</strong> {html.escape(hyleg['mechanism_ar'])}</p>
 <h2>أولاً: رسمة دائرة البروج (نظام كل برج بيت)</h2>
 <div class="wheel-wrap">{wheel_svg}</div>
 <h2>ثانياً: الكواكب السبعة الأساسية</h2>
@@ -1083,7 +1124,14 @@ def main():
         )
 
         default_utc = _estimate_utc_offset(city["lat"], city["lon"], birth_date, city.get("tz", ""))
-        utc_offset = st.number_input("فرق التوقيت (UTC)", value=float(default_utc), step=0.5)
+        tz_ctx = (selected_country["code"], city["name"], str(birth_date))
+        if hasattr(st, "session_state"):
+            if st.session_state.get("_last_tz_ctx") != tz_ctx:
+                st.session_state["_last_tz_ctx"] = tz_ctx
+                st.session_state["utc_offset_input"] = float(default_utc)
+            utc_offset = st.number_input("فرق التوقيت (UTC)", key="utc_offset_input", step=0.5)
+        else:
+            utc_offset = st.number_input("فرق التوقيت (UTC)", value=float(default_utc), step=0.5)
 
         time_mode = st.radio(
             "طريقة إدخال وقت الميلاد",
@@ -1127,6 +1175,7 @@ def main():
     c2.metric("نوع الخارطة", "نهارية" if chart["is_diurnal"] else "ليلية")
     c3.metric("الهيلاج والكدخداه", f"{hyleg['hyleg_name']} / {hyleg['alcocoden_name']}")
     c4.metric("الحد الأقصى للتسيير", f"{hyleg['max_tasyir']} سنة (تقديري: {hyleg['raw_age']})")
+    st.caption(f"آلية اختيار الكدخداه: {hyleg['mechanism_ar']}")
 
     tab1, tab2, tab3 = st.tabs(["الخارطة والأدلة", "التسيير السنوي", "التقرير المطبوع الشامل"])
 
